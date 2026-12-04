@@ -1,0 +1,30 @@
+<?xml version="1.0"?>
+<psalm
+    errorLevel="1"
+    resolveFromConfigFile="true"
+    findUnusedCode="false"
+    findUnusedBaselineEntry="true"
+    ensureOverrideAttribute="false"
+    xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+    xmlns="https://getpsalm.org/schema/config"
+    xsi:schemaLocation="https://getpsalm.org/schema/config vendor/vimeo/psalm/config.xsd"
+>
+    <projectFiles>
+        <directory name="src" />
+        <ignoreFiles>
+            <directory name="vendor" />
+        </ignoreFiles>
+    </projectFiles>
+    <issueHandlers>
+        <!-- Database values and model attributes are user data typed as mixed
+             by design; every other Mixed* issue stays an error. -->
+        <MixedAssignment errorLevel="suppress" />
+        <!-- Loading migration files by path is this class's purpose; the
+             result is type-checked after loading. -->
+        <UnresolvableInclude>
+            <errorLevel type="suppress">
+                <file name="src/Migration/Migrator.php" />
+            </errorLevel>
+        </UnresolvableInclude>
+    </issueHandlers>
+</psalm>

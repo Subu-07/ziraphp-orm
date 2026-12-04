@@ -1,0 +1,78 @@
+name: CI
+
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  quality:
+    name: PHP ${{ matrix.php }}
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        php: ['8.2', '8.3', '8.4']
+
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: zira
+          POSTGRES_PASSWORD: zira
+          POSTGRES_DB: zira_test
+        ports: ['5432:5432']
+        options: >-
+          --health-cmd "pg_isready -U zira"
+          --health-interval 5s --health-timeout 5s --health-retries 10
+      mysql:
+        image: mysql:8.4
+        env:
+          MYSQL_ROOT_PASSWORD: zira
+          MYSQL_DATABASE: zira_test
+          MYSQL_USER: zira
+          MYSQL_PASSWORD: zira
+        ports: ['3306:3306']
+        options: >-
+          --health-cmd "mysqladmin ping -h 127.0.0.1 -uzira -pzira"
+          --health-interval 5s --health-timeout 5s --health-retries 20
+
+    env:
+      # Integration tests run against these; they are skipped when unset.
+      ZIRA_TEST_PGSQL: pgsql:host=127.0.0.1;port=5432;dbname=zira_test;user=zira;password=zira
+      ZIRA_TEST_MYSQL: mysql:host=127.0.0.1;port=3306;dbname=zira_test;user=zira;password=zira
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: ${{ matrix.php }}
+          extensions: pdo, pdo_sqlite, pdo_mysql, pdo_pgsql
+          coverage: pcov
+          tools: composer:v2
+
+      - name: Validate composer.json
+        run: composer validate --strict
+
+      - name: Install dependencies
+        uses: ramsey/composer-install@v3
+
+      - name: Code style
+        run: composer cs
+
+      - name: PHPStan (level 9)
+        run: composer stan
+
+      - name: Psalm
+        run: composer psalm
+
+      - name: Tests
+        if: matrix.php != '8.3'
+        run: composer test
+
+      - name: Tests with coverage
+        if: matrix.php == '8.3'
+        run: vendor/bin/phpunit --coverage-text --coverage-clover=coverage.xml

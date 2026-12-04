@@ -1,0 +1,44 @@
+name: Release
+
+on:
+  push:
+    tags: ['v*']
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.3'
+          tools: composer:v2
+
+      - uses: ramsey/composer-install@v3
+
+      - name: Full check
+        run: composer check
+
+      - name: Create GitHub release
+        uses: softprops/action-gh-release@v2
+        with:
+          generate_release_notes: true
+          prerelease: ${{ startsWith(github.ref_name, 'v0.') }}
+
+      # Needs repository secrets PACKAGIST_USERNAME and PACKAGIST_TOKEN.
+      # Skipped until they exist; Packagist's GitHub hook also picks up tags.
+      - name: Notify Packagist
+        env:
+          PACKAGIST_USERNAME: ${{ secrets.PACKAGIST_USERNAME }}
+          PACKAGIST_TOKEN: ${{ secrets.PACKAGIST_TOKEN }}
+        if: env.PACKAGIST_TOKEN != ''
+        run: |
+          curl --fail -sS -X POST \
+            -H "Content-Type: application/json" \
+            -H "Authorization: Bearer ${PACKAGIST_USERNAME}:${PACKAGIST_TOKEN}" \
+            "https://packagist.org/api/update-package" \
+            -d "{\"repository\":\"${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}\"}"
