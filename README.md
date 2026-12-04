@@ -39,7 +39,7 @@ return [
             'password' => getenv('DB_PASSWORD') ?: '',
             'read' => ['host' => 'replica.internal'], // optional
         ],
-        'sqlite' => ['driver' => 'sqlite', 'database' => 'var/app.sqlite'],
+        'sqlite' => ['driver' => 'sqlite', 'database' => 'var/app.sqlite'], // relative to the base path
     ],
     'migrations' => [
         'table' => 'migrations',

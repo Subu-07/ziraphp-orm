@@ -55,6 +55,36 @@ final class OrmServiceProviderTest extends TestCase
         self::assertSame($connection, (new Setting())->getConnection());
     }
 
+    public function testRelativeSqliteFilesAreInsideTheBasePath(): void
+    {
+        $base = sys_get_temp_dir() . DIRECTORY_SEPARATOR . 'zira-orm-' . bin2hex(random_bytes(6));
+        mkdir($base . DIRECTORY_SEPARATOR . 'var', 0o777, true);
+        $file = $base . DIRECTORY_SEPARATOR . 'var' . DIRECTORY_SEPARATOR . 'app.sqlite';
+        $application = new Application($base);
+        $application->register(new OrmServiceProvider([
+            'default' => 'file',
+            'connections' => [
+                'file' => ['driver' => 'sqlite', 'database' => 'var/app.sqlite'],
+                'memory' => ['driver' => 'sqlite', 'database' => ':memory:'],
+            ],
+        ]));
+        $manager = $application->getContainer()->get(ConnectionManager::class);
+        self::assertInstanceOf(ConnectionManager::class, $manager);
+
+        try {
+            $manager->connection()->statement('create table notes (id integer primary key)');
+            $manager->connection('memory')->statement('create table notes (id integer primary key)');
+            $manager->disconnect();
+
+            self::assertFileExists($file);
+            self::assertFileDoesNotExist($base . DIRECTORY_SEPARATOR . ':memory:');
+        } finally {
+            @unlink($file);
+            @rmdir($base . DIRECTORY_SEPARATOR . 'var');
+            @rmdir($base);
+        }
+    }
+
     public function testReadsTheDatabaseConfiguration(): void
     {
         $absolute = DIRECTORY_SEPARATOR === '\\' ? 'C:\\migrations' : '/opt/migrations';

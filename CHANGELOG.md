@@ -5,6 +5,14 @@ All notable changes to this package are documented here. The format follows
 follows [Semantic Versioning](https://semver.org/). Until 1.0, minor versions
 may contain breaking changes.
 
+## [0.1.1] - 2026-12-05
+
+### Fixed
+
+- `OrmServiceProvider` resolves relative SQLite `database` paths against the
+  application's base path. Before, the web server (running in `public/`) and
+  the console opened different files.
+
 ## [0.1.0] - 2026-12-04
 
 ### Added

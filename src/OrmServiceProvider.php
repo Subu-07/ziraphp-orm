@@ -61,7 +61,9 @@ final class OrmServiceProvider implements ServiceProviderInterface
     {
         $container->singleton(
             ConnectionManager::class,
-            fn (ContainerInterface $c): ConnectionManager => new ConnectionManager($this->config($c)),
+            fn (ContainerInterface $c): ConnectionManager => new ConnectionManager(
+                self::withSqlitePaths($c, $this->config($c)),
+            ),
         );
         $container->singleton(
             Connection::class,
@@ -145,22 +147,61 @@ final class OrmServiceProvider implements ServiceProviderInterface
             throw new ConfigurationException('"database.migrations.paths" must be a list of directories.');
         }
 
-        $application = $container->has(ApplicationInterface::class)
-            ? $container->get(ApplicationInterface::class)
-            : null;
         $resolved = [];
         foreach ($paths as $path) {
             if (!is_string($path) || $path === '') {
                 throw new ConfigurationException('"database.migrations.paths" must be a list of directories.');
             }
-            $absolute = str_starts_with($path, '/') || str_starts_with($path, '\\')
-                || preg_match('/^[A-Za-z]:[\/\\\\]/', $path) === 1;
-            $resolved[] = $absolute || !$application instanceof ApplicationInterface
-                ? $path
-                : $application->basePath($path);
+            $resolved[] = self::basePath($container, $path);
         }
 
         return $resolved;
+    }
+
+    /**
+     * Resolve relative SQLite database files against the application's base
+     * path, so the web server (running in public/) and the console use the
+     * same file.
+     *
+     * @param array<string, mixed> $config
+     * @return array<string, mixed>
+     */
+    private static function withSqlitePaths(ContainerInterface $container, array $config): array
+    {
+        $connections = $config['connections'] ?? null;
+        if (!is_array($connections)) {
+            return $config;
+        }
+        foreach ($connections as $name => $connection) {
+            if (!is_array($connection) || ($connection['driver'] ?? null) !== 'sqlite') {
+                continue;
+            }
+            $database = $connection['database'] ?? null;
+            if (!is_string($database) || $database === '' || $database === ':memory:') {
+                continue;
+            }
+            if (str_starts_with($database, 'file:') || isset($connection['dsn'])) {
+                continue;
+            }
+            $connection['database'] = self::basePath($container, $database);
+            $connections[$name] = $connection;
+        }
+        $config['connections'] = $connections;
+
+        return $config;
+    }
+
+    /** $path itself when it is absolute, otherwise inside the application's base path. */
+    private static function basePath(ContainerInterface $container, string $path): string
+    {
+        $absolute = str_starts_with($path, '/') || str_starts_with($path, '\\')
+            || preg_match('/^[A-Za-z]:[\/\\\\]/', $path) === 1;
+        if ($absolute || !$container->has(ApplicationInterface::class)) {
+            return $path;
+        }
+        $application = $container->get(ApplicationInterface::class);
+
+        return $application instanceof ApplicationInterface ? $application->basePath($path) : $path;
     }
 
     private static function manager(ContainerInterface $container): ConnectionManager
